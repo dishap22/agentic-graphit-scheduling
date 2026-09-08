@@ -35,35 +35,39 @@ def extract_schedule(text):
     if len(cands) > 1:
         how += " (last of {0} candidate blocks)".format(len(cands))
 
-    lines, seen_sched = [], False
+    collected, seen_sched = [], False
     for line in body.splitlines():
         s = line.strip()
         if s.lower().startswith("schedule:"):
             seen_sched = True
-            lines.append("schedule:")
             rest = s[len("schedule:"):].strip()
             if rest:
-                lines.append("    " + rest)
+                collected.append(rest)
             continue
         if not s or s.startswith("%") or s.startswith("//"):
             continue
-        lines.append("    " + s if seen_sched else s)
-
+        collected.append(s)
     if not seen_sched:
-        stmts = [l.strip() for l in lines if l.strip()]
-        lines = ["schedule:"] + ["    " + s for s in stmts]
         how += " (+synthesized `schedule:` header)"
 
-    out = "\n".join(lines).rstrip() + "\n"
-    if not STMT.search(out):
+    # Statements are delimited by ';', NOT by newlines. A `program->a()->b();`
+    # chain is routinely wrapped across several lines, which is valid C++ and
+    # valid GraphIt. Splitting on newlines rejects correct schedules.
+    joined = " ".join(collected).strip()
+    if joined and not joined.endswith(";"):
+        how += " (+added trailing semicolon)"
+    stmts = [re.sub(r"\s+", " ", p).strip() for p in joined.split(";")]
+    stmts = [p for p in stmts if p]
+    if not stmts:
         raise ExtractError("no schedule statements survived cleaning")
 
+    out = "schedule:\n" + "\n".join("    " + s + ";" for s in stmts) + "\n"
     unbal = out.count("(") - out.count(")")
     if unbal:
         raise ExtractError("unbalanced parentheses (delta={0})".format(unbal))
-    body_lines = [l for l in out.splitlines()[1:] if l.strip()]
-    if any(not l.strip().endswith(";") for l in body_lines):
-        raise ExtractError("a schedule statement does not end with ';'")
+    notcall = [s for s in stmts if not STMT.search(s)]
+    if notcall:
+        raise ExtractError("not a scheduling statement: {0!r}".format(notcall[0][:70]))
     return out, how
 
 
@@ -75,6 +79,9 @@ if __name__ == "__main__":
         "prose only": "I would recommend using a pull-based traversal.",
         "unbalanced": '```\nprogram->configApplyDirection("s1", "DensePull";\n```',
         "no semicolon": '```\nprogram->configApplyDirection("s1", "DensePull")\n```',
+        # The real failure from pilot v3: a -> chain wrapped across lines.
+        "multiline chain": '```\nschedule:\n    program->configApplyDirection("s1", "SparsePush")\n           ->configApplyParallelization("s1", "serial");\n    program->configApplyDeduplication("s1", "disable_deduplication");\n```',
+        "prose between": '```\nschedule:\n    program->configApplyDirection("s1", "DensePull");\n    // pick 4 segments\n    program->configApplyNumSSG("s1", "fixed-vertex-count", 4, "DensePull");\n```',
     }
     for name, txt in cases.items():
         try:
