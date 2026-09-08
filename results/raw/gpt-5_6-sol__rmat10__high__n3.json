@@ -1,0 +1,7 @@
+{
+  "prompt_file": "prompts\\bfs_benchmark__rmat10__e609104467ff345c.txt",
+  "prompt_sha256": "e609104467ff345c",
+  "raw_response": "Vertex 0 in an R-MAT graph is typically high-degree, so BFS should rapidly enter a dense middle phase where pull avoids many redundant push attempts. Hybrid traversal preserves sparse push for the initial and tail frontiers. However, the entire graph and frontier state fit comfortably in cache, and only about 21K edges are processed, so OpenMP and dynamic scheduling overhead are unlikely to amortize; serial execution should be fastest. A boolean array also fits in L1 and avoids bitvector decoding. Cache segmentation and NUMA scheduling would only add overhead.\n\n```graphit\nschedule:\n    program->configApplyDirection(\"s1\", \"SparsePush-DensePull\")->configApplyParallelization(\"s1\", \"serial\")->configApplyDenseVertexSet(\"s1\", \"boolean-array\", \"src-vertexset\", \"DensePull\");\n```",
+  "extracted_schedule": "schedule:\n    program->configApplyDirection(\"s1\", \"SparsePush-DensePull\")->configApplyParallelization(\"s1\", \"serial\")->configApplyDenseVertexSet(\"s1\", \"boolean-array\", \"src-vertexset\", \"DensePull\");\n",
+  "validator_log": ""
+}

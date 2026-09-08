@@ -1,0 +1,7 @@
+{
+  "prompt_file": "prompts\\bfs_benchmark__rmat10__e609104467ff345c.txt",
+  "prompt_sha256": "e609104467ff345c",
+  "raw_response": "The graph and vertex state fit easily in cache, and only ~21K edges are processed. Hybrid/pull traversal, segmentation, NUMA, and OpenMP synchronization would add more overhead than they save. Serial sparse push also naturally handles rapidly changing BFS frontiers without repeatedly scanning all vertices or edges.\n\n```text\nschedule:\n    program->configApplyDirection(\"s1\", \"SparsePush\")->configApplyParallelization(\"s1\", \"serial\");\n```",
+  "extracted_schedule": "schedule:\n    program->configApplyDirection(\"s1\", \"SparsePush\")->configApplyParallelization(\"s1\", \"serial\");\n",
+  "validator_log": ""
+}

@@ -1,0 +1,7 @@
+{
+  "prompt_file": "prompts\\bfs_benchmark__rmat10__e609104467ff345c.txt",
+  "prompt_sha256": "e609104467ff345c",
+  "raw_response": "The graph becomes dense quickly from vertex 0, so a sparse-push start followed by dense pull should reduce redundant edge visits. Because the entire graph and frontier metadata fit comfortably in cache, cache segmentation and NUMA scheduling would add overhead. Serial execution is preferable for only 1,024 vertices and roughly 21K edges; a boolean-array frontier also avoids unnecessary bit operations while remaining cache-resident.\n\n```text\nschedule:\n    program->configApplyDirection(\"s1\", \"SparsePush-DensePull\")->configApplyParallelization(\"s1\", \"serial\")->configApplyDenseVertexSet(\"s1\", \"boolean-array\", \"src-vertexset\", \"DensePull\");\n```",
+  "extracted_schedule": "schedule:\n    program->configApplyDirection(\"s1\", \"SparsePush-DensePull\")->configApplyParallelization(\"s1\", \"serial\")->configApplyDenseVertexSet(\"s1\", \"boolean-array\", \"src-vertexset\", \"DensePull\");\n",
+  "validator_log": ""
+}

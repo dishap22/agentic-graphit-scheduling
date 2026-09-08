@@ -1,0 +1,7 @@
+{
+  "prompt_file": "prompts\\bfs_benchmark__rmat10__e609104467ff345c.txt",
+  "prompt_sha256": "e609104467ff345c",
+  "raw_response": "Tiny graph (1024 vertices, 21K edges) \u2014 everything fits in L2; parallelism overhead dominates. SparsePush with serial or minimal parallel execution is best; no segmentation, no NUMA.\n\n```\nschedule:\n    program->configApplyDirection(\"s1\", \"SparsePush\")->configApplyParallelization(\"s1\", \"serial\");\n```",
+  "extracted_schedule": "schedule:\n    program->configApplyDirection(\"s1\", \"SparsePush\")->configApplyParallelization(\"s1\", \"serial\");\n",
+  "validator_log": ""
+}

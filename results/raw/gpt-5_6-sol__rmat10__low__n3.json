@@ -1,0 +1,7 @@
+{
+  "prompt_file": "prompts\\bfs_benchmark__rmat10__e609104467ff345c.txt",
+  "prompt_sha256": "e609104467ff345c",
+  "raw_response": "The graph is tiny enough that all vertex state fits comfortably in cache, so cache segmentation and NUMA scheduling would only add overhead. OpenMP coordination per BFS level is also unlikely to pay off for 1,024 vertices. A hybrid traversal handles the initially sparse frontier efficiently and switches to pull when the R-MAT hub structure produces a dense frontier. A boolean array is preferable here because the entire frontier occupies only about 1 KB.\n\n```cpp\nschedule:\n    program->configApplyDirection(\"s1\", \"SparsePush-DensePull\")->configApplyParallelization(\"s1\", \"serial\")->configApplyDenseVertexSet(\"s1\", \"boolean-array\", \"src-vertexset\", \"DensePull\");\n```",
+  "extracted_schedule": "schedule:\n    program->configApplyDirection(\"s1\", \"SparsePush-DensePull\")->configApplyParallelization(\"s1\", \"serial\")->configApplyDenseVertexSet(\"s1\", \"boolean-array\", \"src-vertexset\", \"DensePull\");\n",
+  "validator_log": ""
+}

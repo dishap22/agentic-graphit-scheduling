@@ -1,0 +1,7 @@
+{
+  "prompt_file": "prompts\\bfs_benchmark__rmat10__e609104467ff345c.txt",
+  "prompt_sha256": "e609104467ff345c",
+  "raw_response": "The high-degree root should make the frontier dense quickly, so hybrid traversal can use push for the initial/small frontiers and pull for the dense middle levels. However, with only 1,024 vertices and about 21K edges, OpenMP and dynamic-scheduling overhead should exceed the benefit of parallel execution. A boolean frontier is only about 1 KiB and remains cache-resident, making bit packing unnecessary. The whole graph easily fits in cache, so segmentation adds overhead, and NUMA scheduling is inapplicable on one NUMA node.\n\n```graphit\nschedule:\n    program->configApplyDirection(\"s1\", \"SparsePush-DensePull\")->configApplyParallelization(\"s1\", \"serial\")->configApplyDenseVertexSet(\"s1\", \"boolean-array\", \"src-vertexset\", \"DensePull\");\n```",
+  "extracted_schedule": "schedule:\n    program->configApplyDirection(\"s1\", \"SparsePush-DensePull\")->configApplyParallelization(\"s1\", \"serial\")->configApplyDenseVertexSet(\"s1\", \"boolean-array\", \"src-vertexset\", \"DensePull\");\n",
+  "validator_log": ""
+}

@@ -1,0 +1,7 @@
+{
+  "prompt_file": "prompts\\bfs_benchmark__rmat10__e609104467ff345c.txt",
+  "prompt_sha256": "e609104467ff345c",
+  "raw_response": "The graph is tiny enough that OpenMP scheduling overhead likely outweighs parallel gains. A hybrid traversal should still help during the rapidly expanding middle frontier of this low-diameter, skewed R-MAT graph: sparse push avoids full scans at small frontiers, while dense pull avoids processing many redundant outgoing edges when the frontier becomes large. A bitvector makes dense-frontier membership checks cheap. Cache segmentation and NUMA scheduling would add overhead without benefit because the graph fits easily in cache and the machine has one NUMA node.\n\n```cpp\nschedule:\n    program->configApplyDirection(\"s1\", \"SparsePush-DensePull\")->configApplyParallelization(\"s1\", \"serial\")->configApplyDenseVertexSet(\"s1\", \"bitvector\", \"src-vertexset\", \"DensePull\");\n```",
+  "extracted_schedule": "schedule:\n    program->configApplyDirection(\"s1\", \"SparsePush-DensePull\")->configApplyParallelization(\"s1\", \"serial\")->configApplyDenseVertexSet(\"s1\", \"bitvector\", \"src-vertexset\", \"DensePull\");\n",
+  "validator_log": ""
+}

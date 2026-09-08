@@ -1,0 +1,7 @@
+{
+  "prompt_file": "prompts\\bfs_benchmark__rmat10__e609104467ff345c.txt",
+  "prompt_sha256": "e609104467ff345c",
+  "raw_response": "The graph and all BFS state fit comfortably in cache. A sparse push visits only edges from reached vertices, while pull would repeatedly scan much of the graph and incur representation-switching overhead. With only 1,024 vertices and about 21K edges, OpenMP overhead per BFS level is likely larger than the benefit from four cores, so serial execution should be fastest. Cache segmentation and NUMA scheduling are unnecessary.\n\n```cpp\nschedule:\n    program->configApplyDirection(\"s1\", \"SparsePush\")->configApplyParallelization(\"s1\", \"serial\");\n```",
+  "extracted_schedule": "schedule:\n    program->configApplyDirection(\"s1\", \"SparsePush\")->configApplyParallelization(\"s1\", \"serial\");\n",
+  "validator_log": ""
+}

@@ -1,0 +1,7 @@
+{
+  "prompt_file": "prompts\\bfs_benchmark__rmat10__e609104467ff345c.txt",
+  "prompt_sha256": "e609104467ff345c",
+  "raw_response": "R-MAT\u2019s hub-heavy structure should create a dense middle frontier where pull avoids processing many redundant outgoing edges, while sparse push remains preferable at the beginning and end. The graph and all frontier/parent data fit comfortably in cache, so segmentation adds overhead. With only 21K edges, repeated OpenMP launches are unlikely to amortize, making serial traversal preferable. A boolean array is compact at 1,024 vertices and avoids bit extraction overhead. NUMA scheduling is unnecessary on one node.\n\n```graphit\nschedule:\n    program->configApplyDirection(\"s1\", \"SparsePush-DensePull\")->configApplyParallelization(\"s1\", \"serial\")->configApplyDenseVertexSet(\"s1\", \"boolean-array\", \"src-vertexset\", \"DensePull\");\n```",
+  "extracted_schedule": "schedule:\n    program->configApplyDirection(\"s1\", \"SparsePush-DensePull\")->configApplyParallelization(\"s1\", \"serial\")->configApplyDenseVertexSet(\"s1\", \"boolean-array\", \"src-vertexset\", \"DensePull\");\n",
+  "validator_log": ""
+}

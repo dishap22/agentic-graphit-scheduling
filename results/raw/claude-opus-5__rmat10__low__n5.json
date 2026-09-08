@@ -1,0 +1,7 @@
+{
+  "prompt_file": "prompts\\bfs_benchmark__rmat10__e609104467ff345c.txt",
+  "prompt_sha256": "e609104467ff345c",
+  "raw_response": "Tiny graph (1024 vertices, 21k edges) fits entirely in L3; parallel overhead dominates. SparsePush with serial or small-grain parallel is best; no segmentation, no NUMA.\n\n```\nschedule:\n    program->configApplyDirection(\"s1\", \"SparsePush\")->configApplyParallelization(\"s1\", \"serial\");\n```",
+  "extracted_schedule": "schedule:\n    program->configApplyDirection(\"s1\", \"SparsePush\")->configApplyParallelization(\"s1\", \"serial\");\n",
+  "validator_log": ""
+}

@@ -1,0 +1,7 @@
+{
+  "prompt_file": "prompts\\bfs_benchmark__rmat10__e609104467ff345c.txt",
+  "prompt_sha256": "e609104467ff345c",
+  "raw_response": "The source vertex is high-degree, so the frontier should become dense quickly; a sparse-push/dense-pull hybrid avoids an expensive pull on the initial frontier while exploiting early termination during dense levels. The graph and all frontier/parent data fit comfortably in cache, making segmentation unnecessary. With only 1,024 vertices, OpenMP overhead is likely greater than the benefit of parallel traversal. A boolean array fits in L1 and avoids packed-bit operations. Serial execution also makes frontier deduplication unnecessary.\n\n```graphit\nschedule:\n    program->configApplyDirection(\"s1\", \"SparsePush-DensePull\")->configApplyParallelization(\"s1\", \"serial\")->configApplyDenseVertexSet(\"s1\", \"boolean-array\", \"src-vertexset\", \"DensePull\")->configApplyDeduplication(\"s1\", \"disable_deduplication\");\n```",
+  "extracted_schedule": "schedule:\n    program->configApplyDirection(\"s1\", \"SparsePush-DensePull\")->configApplyParallelization(\"s1\", \"serial\")->configApplyDenseVertexSet(\"s1\", \"boolean-array\", \"src-vertexset\", \"DensePull\")->configApplyDeduplication(\"s1\", \"disable_deduplication\");\n",
+  "validator_log": ""
+}

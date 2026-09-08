@@ -1,0 +1,7 @@
+{
+  "prompt_file": "prompts\\bfs_benchmark__rmat10__e609104467ff345c.txt",
+  "prompt_sha256": "e609104467ff345c",
+  "raw_response": "Graph is tiny (1024 vertices, 21K edges) \u2014 everything fits in L2, so segmentation and NUMA are useless, and pull's full-vertex scans never pay off since frontiers stay small in absolute terms. Sparse push with a small grain size for the skewed degrees is best; parallel overhead is minimal but a small grain helps balance the max-471-degree hubs.\n\n```\nschedule:\n    program->configApplyDirection(\"s1\", \"SparsePush\")->configApplyParallelization(\"s1\", \"dynamic-vertex-parallel\", 16);\n```",
+  "extracted_schedule": "schedule:\n    program->configApplyDirection(\"s1\", \"SparsePush\")->configApplyParallelization(\"s1\", \"dynamic-vertex-parallel\", 16);\n",
+  "validator_log": ""
+}

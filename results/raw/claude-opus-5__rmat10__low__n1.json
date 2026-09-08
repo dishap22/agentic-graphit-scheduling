@@ -1,0 +1,7 @@
+{
+  "prompt_file": "prompts\\bfs_benchmark__rmat10__e609104467ff345c.txt",
+  "prompt_sha256": "e609104467ff345c",
+  "raw_response": "Tiny graph: SparsePush, serial or low grain parallel. 1024 vertices fits cache; overhead dominates. Use SparsePush with serial to avoid OpenMP overhead.\n\n```\nschedule:\n    program->configApplyDirection(\"s1\", \"SparsePush\")->configApplyParallelization(\"s1\", \"serial\");\n```",
+  "extracted_schedule": "schedule:\n    program->configApplyDirection(\"s1\", \"SparsePush\")->configApplyParallelization(\"s1\", \"serial\");\n",
+  "validator_log": ""
+}
