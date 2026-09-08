@@ -1,0 +1,33 @@
+{
+  "socLive": {
+    "display_name": "soc-LiveJournal1 (socLive)",
+    "num_vertices": 4847571,
+    "num_vertices_provenance": "graphit_eval/eval/table7/benchmark.py get_vertex_count() -- from this repo",
+    "num_edges": 68993773,
+    "num_edges_provenance": "UNVERIFIED: SNAP soc-LiveJournal1 dataset page, NOT from this repo. Confirm against the OOPSLA paper before publishing.",
+    "type": "social network, directed",
+    "degree_character": "power-law / heavily skewed: a small number of very high-degree hubs, most vertices low-degree",
+    "degree_provenance": "qualitative, standard for this dataset; no per-vertex stats computed (file not present locally)"
+  },
+  "road-usad": {
+    "display_name": "USA road network (road-usad)",
+    "num_vertices": 23947348,
+    "num_vertices_provenance": "graphit_eval/eval/table7/benchmark.py get_vertex_count() -- from this repo",
+    "num_edges": 58333344,
+    "num_edges_provenance": "UNVERIFIED: DIMACS full-USA road network, NOT from this repo. Confirm against the OOPSLA paper before publishing.",
+    "type": "road network, undirected (stored as directed edge list)",
+    "degree_character": "near-uniform low degree (avg ~2-3, max small); very large diameter, so BFS runs many iterations with small frontiers",
+    "degree_provenance": "qualitative, standard for this dataset; no per-vertex stats computed (file not present locally)"
+  },
+  "rmat10": {
+    "display_name": "rmat10 (R-MAT synthetic, graphit/test/graphs/rmat10.el)",
+    "num_vertices": 1024,
+    "num_vertices_provenance": "MEASURED from the file by harness/graph_stats.py",
+    "num_edges": 20992,
+    "num_edges_provenance": "MEASURED from the file by harness/graph_stats.py",
+    "type": "synthetic R-MAT graph, directed edge list (loaded as-is, not symmetrized)",
+    "degree_character": "power-law / skewed. avg out-degree 20.5, median 6, p90 54, p99 248, max 471 (max/avg = 23.0x). 126 of 1024 vertices are isolated (no in- or out-edges).",
+    "degree_provenance": "MEASURED from the file by harness/graph_stats.py",
+    "working_set_note": "Per-vertex data is tiny: the parent vector is 4.0 KB (1024 vertices x 4 bytes), and the full CSR is well under 1 MB. The entire working set fits in L2, far inside the 12 MB L3."
+  }
+}

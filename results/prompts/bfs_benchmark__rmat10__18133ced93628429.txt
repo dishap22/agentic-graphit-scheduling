@@ -1,0 +1,193 @@
+You are choosing a GraphIt schedule for a graph algorithm.
+
+GraphIt separates the algorithm from the schedule. The algorithm below is
+fixed. Your job is to write the SCHEDULE that will make it run fastest on the
+specific machine and input graph described below.
+
+## The algorithm (bfs_benchmark.gt)
+
+```
+element Vertex end
+element Edge end
+
+const edges : edgeset{Edge}(Vertex,Vertex) = load (argv[1]);
+const vertices : vertexset{Vertex} = edges.getVertices();
+const parent : vector{Vertex}(int) = -1;
+
+
+func updateEdge(src : Vertex, dst : Vertex)
+    parent[dst] = src;
+end
+
+func toFilter(v : Vertex) -> output : bool
+    output =  parent[v] == -1;
+end
+
+func reset(v: Vertex)
+    parent[v] = -1;
+end
+
+func main()
+    for trail in 0:10
+	startTimer();
+        vertices.apply(reset);
+    	var frontier : vertexset{Vertex} = new vertexset{Vertex}(0);
+    	frontier.addVertex(0);
+    	parent[0] = 0;
+
+    	while (frontier.getVertexSetSize() != 0)
+            #s1# frontier = edges.from(frontier).to(toFilter).applyModified(updateEdge,parent, true);
+    	end
+
+        var elapsed_time : float = stopTimer();
+    	print "elapsed time: ";
+    	print elapsed_time;
+    end
+end
+```
+
+The only scheduling label in this algorithm is `s1` (written `#s1#` in
+the source above). Every scheduling command must target that label. GraphIt
+silently IGNORES a command naming a label that does not exist -- it will not
+error, it will just produce the default schedule -- so do not invent labels.
+
+## The scheduling language
+
+# GraphIt scheduling API — accepted values
+
+Every value below was read out of the compiler source in this clone, not from
+documentation or memory. The doc comments in
+`include/graphit/frontend/high_level_schedule.h` are STALE — they list
+`SparsePushDensePull` (no hyphen) and `SparsePull`, neither of which the
+compiler accepts. Source of truth is `src/frontend/high_level_schedule.cpp`.
+
+A schedule file has the form:
+
+```
+schedule:
+    program->configApplyDirection("s1", "SparsePush-DensePull")->configApplyParallelization("s1", "dynamic-vertex-parallel");
+    program->configApplyDenseVertexSet("s1", "bitvector", "src-vertexset", "DensePull");
+```
+
+Calls may be chained with `->` or written as separate `program->...;` statements.
+`"s1"` is the label on the apply operator in the algorithm (`#s1#` in the .gt file).
+
+## 1. Traversal direction — `configApplyDirection(label, direction)`
+Accepted (high_level_schedule.cpp:504-576):
+`"SparsePush"`, `"DensePull"`, `"DensePush"`,
+`"SparsePush-DensePull"`, `"DensePull-SparsePush"`,
+`"DensePush-SparsePush"`, `"SparsePush-DensePush"`
+Anything else: `unsupported direction` -> throw.
+NOT accepted: `"SparsePull"`, `"SparsePushDensePull"`.
+Direction should be the FIRST scheduling command — it overrides the iteration space.
+
+## 2. Parallelization — `configApplyParallelization(label, strategy, grain_size=1024, direction="all")`
+Accepted: `"serial"`, `"static-vertex-parallel"`, `"dynamic-vertex-parallel"`,
+`"edge-aware-dynamic-vertex-parallel"`.
+Anything else: `unsupported parallelization strategy` -> throw.
+
+## 3. Frontier / dense vertexset representation — `configApplyDenseVertexSet(label, config, vertexset="src-vertexset", direction="all")`
+`config`: `"bitvector"` (enables it) or `"boolean-array"` (the default; accepted
+but a no-op). `vertexset` must be `"src-vertexset"`; `"dst-vertexset"` throws.
+CONSTRAINT: throws on a Push iteration space. On a hybrid direction you MUST
+pass `direction="DensePull"` explicitly, or the Push half throws.
+
+## 4. Cache segmentation — `configApplyNumSSG(label, config, num_segment, direction="all")`
+`config`: only `"fixed-vertex-count"` works. `"edge-aware-vertex-count"` is
+present in the source but throws unconditionally.
+CONSTRAINT: requires the direction to be `"DensePull"` — otherwise
+`unsupported direction for partition SSGs` -> throw.
+`num_segment` is an int (or the string `"argv[N]"` to read it at runtime).
+It should be chosen so a segment's vertex data fits in last-level cache.
+
+## 5. NUMA placement — `configApplyNUMA(label, config, direction="all")`
+`config`: `"serial"`, `"static-parallel"`, `"dynamic-parallel"`.
+CONSTRAINT: requires direction `"DensePull"`, same as NumSSG.
+Requires an OpenMP build; it is a no-op on a single NUMA node.
+
+## 6. Fusion — kernel/loop/field fusion (program-level, not per-label)
+`fuseFields(field1, field2)` or `fuseFields([...])` — array-of-structs layout.
+`fuseForLoop(loop1, loop2, fused_label)`
+`fuseApplyFunctions(apply1, apply2, fused_name)`
+`splitForLoop(orig, l1, l2, range1, range2)`
+The autotuner cannot search these; they are user-supplied.
+
+## Also available (beyond the six)
+`setApply(label, "sliding_queue")` — used by the published road-network BFS
+schedule. Other `setApply` strings: `pull_edge_based_load_balance` (with an int
+grain size), `pull`, `hybrid_dense`, `num_segment`, `delta`,
+`bucket_merge_threshold`, `num_open_buckets`, `grain_size`.
+`configApplyDeduplication(label, "enable"|"disable")`
+`configParForGrainSize(label, grain_size)`
+`configIntersection(label, ...)` — for triangle counting.
+`configApplyPriorityUpdate` / `configApplyPriorityUpdateDelta` — ordered
+algorithms (SSSP delta-stepping) only; not applicable to BFS.
+
+## Worked examples of real GraphIt schedules
+
+These are real schedules from the GraphIt test suite, shown so you have exact
+syntax. They are for OTHER algorithms -- do not assume any of them is right here.
+
+### PageRank, pull with cache segmentation
+(from test/input_with_schedules/pagerank_pull_parallel_segment.gt)
+```
+schedule:
+    program->configApplyDirection("s1", "DensePull")->configApplyParallelization("s1","dynamic-vertex-parallel")->configApplyNumSSG("s1", "fixed-vertex-count",  5);
+```
+
+### Connected Components, hybrid + bitvector + NUMA
+(from test/input_with_schedules/cc_hybrid_dense_parallel_bitvector_numa.gt)
+```
+schedule:
+    program->configApplyDirection("s1", "SparsePush-DensePull")->configApplyParallelization("s1", "dynamic-vertex-parallel")->configApplyDenseVertexSet("s1","bitvector", "src-vertexset", "DensePull");
+    program->configApplyNumSSG("s1", "fixed-vertex-count", 4, "DensePull");
+    program->configApplyNUMA("s1", "static-parallel", "DensePull");
+    program->configApplyParallelization("s2","serial");
+```
+
+### Collaborative Filtering, pull with edge-based load balance
+(from test/input_with_schedules/cf_pull_parallel_load_balance_segment.gt)
+```
+schedule:
+    program->configApplyDirection("s1", "DensePull")->configApplyParallelization("s1","dynamic-vertex-parallel")->setApply("s1", "pull_edge_based_load_balance");
+    program->configApplyNumSSG("s1", "fixed-vertex-count",  5, "DensePull");
+```
+
+## Target machine
+
+```
+Machine: teammate laptop, Linux, Intel i7-1195G7
+  CPU                  : 11th Gen Intel Core i7-1195G7 @ 2.90 GHz (max 5.00 GHz), Tiger Lake
+  Sockets              : 1
+  Physical cores       : 4
+  Hardware threads     : 8
+  L3 cache per socket  : 12 MB
+  NUMA nodes           : 1  (numactl available: True)
+  RAM                  : 16 GB DDR4-3200, 2 x 8 GB, dual-channel (15.4 GB usable)
+  Parallel runtime     : openmp (no Cilk Plus available)
+  Transparent hugepages: madvise
+```
+
+## Target input graph
+
+```
+Input graph: rmat10 (R-MAT synthetic, graphit/test/graphs/rmat10.el)
+  Type           : synthetic R-MAT graph, directed edge list (loaded as-is, not symmetrized)
+  |V|            : 1,024
+  |E|            : 20,992
+  Degree profile : power-law / skewed. avg out-degree 20.5, median 6, p90 54, p99 248, max 471 (max/avg = 23.0x). 126 of 1024 vertices are isolated (no in- or out-edges).
+```
+
+## Your task
+
+Propose the single schedule you expect to be fastest for this algorithm on
+this machine and this graph.
+
+Think about how the graph's structure and the machine's cache and core count
+interact with each knob: frontier density over the course of the traversal,
+whether a pull direction ever pays for itself, whether the vertex data of one
+segment fits in last-level cache, and whether NUMA placement can apply at all.
+
+Respond with the schedule in a single fenced code block, starting with the
+line `schedule:`. Put any reasoning BEFORE the code block. Output exactly one
+code block.

@@ -1,0 +1,15 @@
+{
+  "_comment": "Teammate's laptop -- the machine her OpenTuner baseline was measured on. Filled 2026-09-08 from her lscpu/numactl/dmidecode output.",
+  "label": "teammate laptop, Linux, Intel i7-1195G7",
+  "cpu_model": "11th Gen Intel Core i7-1195G7 @ 2.90 GHz (max 5.00 GHz), Tiger Lake",
+  "sockets": 1,
+  "physical_cores_total": 4,
+  "hardware_threads_total": 8,
+  "l3_cache_per_socket_mb": 12,
+  "numa_nodes": 1,
+  "numactl_available": true,
+  "ram_gb": 16,
+  "memory_type": "DDR4-3200, 2 x 8 GB, dual-channel (15.4 GB usable)",
+  "parallel_runtime": "openmp (no Cilk Plus available)",
+  "transparent_hugepages": "madvise"
+}
