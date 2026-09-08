@@ -128,10 +128,13 @@ The `status` field on each row is one of:
 
 ```
 OK                     schedule applied, codegen differs from the baseline
-SILENT_FALLBACK        graphitc exited 0 but emitted codegen identical to the
-                       no-schedule baseline, so the schedule had no effect.
-                       GraphIt does this when a schedule names a label the
-                       algorithm does not contain. It is a failure.
+NO_OP_EQUALS_DEFAULT   valid schedule, but it requests exactly GraphIt's
+                       defaults (SparsePush and serial for BFS), so the
+                       codegen equals the baseline. Not an error.
+SILENT_FALLBACK        codegen equals the baseline AND the schedule names a
+                       label the algorithm does not contain. GraphIt ignores
+                       such commands without erroring, so this is a failure
+                       that is invisible without the codegen diff.
 SCHEDULE_SYNTAX_ERROR  the scheduling code did not compile
 SCHEDULE_REJECTED      graphitc rejected the schedule at apply time, for
                        example an invalid enum or a knob used with a

@@ -3,10 +3,15 @@
 Four outcomes, all empirically distinguishable on this machine:
 
   OK                    schedule applied; generated C++ differs from baseline
-  SILENT_FALLBACK       graphitc exited 0 but emitted codegen byte-identical to
-                        the no-schedule baseline. GraphIt does this when a label
-                        (e.g. "s99") does not exist in the algorithm -- it is a
-                        FAILURE, not a success, and is invisible without this diff.
+  NO_OP_EQUALS_DEFAULT  every label is valid and every value accepted, but the
+                        codegen equals the no-schedule baseline because the
+                        schedule requests exactly GraphIt's defaults (which for
+                        BFS are SparsePush + serial). NOT an error: the model
+                        deliberately chose the default configuration.
+  SILENT_FALLBACK       codegen equals the baseline AND the schedule names a
+                        label the algorithm does not contain (e.g. "s99").
+                        GraphIt ignores such commands without erroring, so this
+                        is a FAILURE that is invisible without this check.
   SCHEDULE_SYNTAX_ERROR the schedule is not valid C++ in graphitc's throwaway
                         driver -- i.e. malformed scheduling code.
   SCHEDULE_REJECTED     driver built but graphitc rejected the schedule at
@@ -15,7 +20,7 @@ Four outcomes, all empirically distinguishable on this machine:
 NOTE: graphitc.py writes fixed filenames (compile.cpp/compile.exe) into
 build/bin, so validations must run SERIALLY. Do not parallelize.
 """
-import hashlib, os, shutil, subprocess, sys
+import hashlib, os, re, shutil, subprocess, sys
 
 from config import BUILD_BIN, APPS, RESULTS
 
@@ -24,6 +29,17 @@ THROWAWAY  = os.path.join(BUILD_BIN, "compile.exe" if os.name == "nt" else "comp
 CODEGEN_DIR = os.path.join(RESULTS, "codegen")
 
 OK, SILENT_FALLBACK = "OK", "SILENT_FALLBACK"
+NO_OP = "NO_OP_EQUALS_DEFAULT"
+_LABEL = re.compile(r'(?:configApply\w+|setApply|configIntersection|configParForGrainSize)\s*\(\s*"([^"]+)"')
+
+
+def labels_in_algo(algo_path):
+    with open(algo_path, encoding="utf-8", errors="replace") as fh:
+        return set(re.findall(r"#(s\d+)#", fh.read()))
+
+
+def labels_in_schedule(schedule_text):
+    return set(_LABEL.findall(schedule_text or ""))
 SYNTAX, REJECTED    = "SCHEDULE_SYNTAX_ERROR", "SCHEDULE_REJECTED"
 NO_OUTPUT           = "ERROR_NO_OUTPUT"
 
@@ -93,7 +109,18 @@ def validate(algo_path, schedule_text, tag):
     res["cpp_file"] = cpp_path
     res["cpp_sha256"] = _sha(cpp_path)
     res["baseline_sha256"] = _sha(base)
-    res["outcome"] = SILENT_FALLBACK if res["cpp_sha256"] == res["baseline_sha256"] else OK
+    if res["cpp_sha256"] != res["baseline_sha256"]:
+        res["outcome"] = OK
+    else:
+        # Identical to baseline. Two very different causes: the schedule named
+        # a label that does not exist (failure), or it asked for exactly the
+        # defaults (a legitimate choice). Distinguish them.
+        known = labels_in_algo(algo_path)
+        used = labels_in_schedule(schedule_text)
+        unknown = sorted(used - known)
+        res["labels_used"] = sorted(used)
+        res["labels_unknown"] = unknown
+        res["outcome"] = SILENT_FALLBACK if unknown else NO_OP
     res["cpp_lines"] = sum(1 for _ in open(cpp_path, encoding="utf-8", errors="replace"))
     return res
 
@@ -105,9 +132,11 @@ if __name__ == "__main__":
         "selftest_bad_syntax": 'schedule:\n    program->configApplyDirection("s1", "SparsePush"\n',
         "selftest_bad_value": 'schedule:\n    program->configApplyDirection("s1", "TurboPush");\n',
         "selftest_bad_label": 'schedule:\n    program->configApplyDirection("s99", "DensePull");\n',
+        "selftest_default_noop": 'schedule:\n    program->configApplyDirection("s1", "SparsePush")->configApplyParallelization("s1", "serial");\n',
     }
     expect = {"selftest_good": OK, "selftest_bad_syntax": SYNTAX,
-              "selftest_bad_value": REJECTED, "selftest_bad_label": SILENT_FALLBACK}
+              "selftest_bad_value": REJECTED, "selftest_bad_label": SILENT_FALLBACK,
+              "selftest_default_noop": NO_OP}
     fails = 0
     for tag, txt in cases.items():
         r = validate(algo, txt, tag)
