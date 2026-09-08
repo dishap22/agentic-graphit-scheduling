@@ -1,12 +1,6 @@
-# GraphIt scheduling API — accepted values
+# GraphIt scheduling API
 
-Every value below was read out of the compiler source in this clone, not from
-documentation or memory. The doc comments in
-`include/graphit/frontend/high_level_schedule.h` are STALE — they list
-`SparsePushDensePull` (no hyphen) and `SparsePull`, neither of which the
-compiler accepts. Source of truth is `src/frontend/high_level_schedule.cpp`.
-
-A schedule file has the form:
+A schedule file looks like this:
 
 ```
 schedule:
@@ -14,56 +8,93 @@ schedule:
     program->configApplyDenseVertexSet("s1", "bitvector", "src-vertexset", "DensePull");
 ```
 
-Calls may be chained with `->` or written as separate `program->...;` statements.
-`"s1"` is the label on the apply operator in the algorithm (`#s1#` in the .gt file).
+Calls chain with `->` or stand alone as `program->...;` statements. The first
+argument is the label on the apply operator being scheduled (`#s1#` in the
+algorithm source).
 
-## 1. Traversal direction — `configApplyDirection(label, direction)`
-Accepted (high_level_schedule.cpp:504-576):
-`"SparsePush"`, `"DensePull"`, `"DensePush"`,
-`"SparsePush-DensePull"`, `"DensePull-SparsePush"`,
-`"DensePush-SparsePush"`, `"SparsePush-DensePush"`
-Anything else: `unsupported direction` -> throw.
-NOT accepted: `"SparsePull"`, `"SparsePushDensePull"`.
-Direction should be the FIRST scheduling command — it overrides the iteration space.
+Direction sets the iteration space that the other commands are applied to, so
+it must come before any other command on the same label.
 
-## 2. Parallelization — `configApplyParallelization(label, strategy, grain_size=1024, direction="all")`
-Accepted: `"serial"`, `"static-vertex-parallel"`, `"dynamic-vertex-parallel"`,
-`"edge-aware-dynamic-vertex-parallel"`.
-Anything else: `unsupported parallelization strategy` -> throw.
+## 1. Traversal direction
 
-## 3. Frontier / dense vertexset representation — `configApplyDenseVertexSet(label, config, vertexset="src-vertexset", direction="all")`
-`config`: `"bitvector"` (enables it) or `"boolean-array"` (the default; accepted
-but a no-op). `vertexset` must be `"src-vertexset"`; `"dst-vertexset"` throws.
-CONSTRAINT: throws on a Push iteration space. On a hybrid direction you MUST
-pass `direction="DensePull"` explicitly, or the Push half throws.
+`configApplyDirection(label, direction)`
 
-## 4. Cache segmentation — `configApplyNumSSG(label, config, num_segment, direction="all")`
-`config`: only `"fixed-vertex-count"` works. `"edge-aware-vertex-count"` is
-present in the source but throws unconditionally.
-CONSTRAINT: requires the direction to be `"DensePull"` — otherwise
-`unsupported direction for partition SSGs` -> throw.
-`num_segment` is an int (or the string `"argv[N]"` to read it at runtime).
-It should be chosen so a segment's vertex data fits in last-level cache.
+`direction`: `"SparsePush"`, `"DensePull"`, `"SparsePush-DensePull"`,
+`"DensePull-SparsePush"`, `"DensePush-SparsePush"`, `"SparsePush-DensePush"`
 
-## 5. NUMA placement — `configApplyNUMA(label, config, direction="all")`
-`config`: `"serial"`, `"static-parallel"`, `"dynamic-parallel"`.
-CONSTRAINT: requires direction `"DensePull"`, same as NumSSG.
-Requires an OpenMP build; it is a no-op on a single NUMA node.
+## 2. Parallelization
 
-## 6. Fusion — kernel/loop/field fusion (program-level, not per-label)
-`fuseFields(field1, field2)` or `fuseFields([...])` — array-of-structs layout.
-`fuseForLoop(loop1, loop2, fused_label)`
-`fuseApplyFunctions(apply1, apply2, fused_name)`
-`splitForLoop(orig, l1, l2, range1, range2)`
-The autotuner cannot search these; they are user-supplied.
+`configApplyParallelization(label, strategy, grain_size=1024, direction="all")`
 
-## Also available (beyond the six)
-`setApply(label, "sliding_queue")` — used by the published road-network BFS
-schedule. Other `setApply` strings: `pull_edge_based_load_balance` (with an int
-grain size), `pull`, `hybrid_dense`, `num_segment`, `delta`,
-`bucket_merge_threshold`, `num_open_buckets`, `grain_size`.
-`configApplyDeduplication(label, "enable"|"disable")`
-`configParForGrainSize(label, grain_size)`
-`configIntersection(label, ...)` — for triangle counting.
-`configApplyPriorityUpdate` / `configApplyPriorityUpdateDelta` — ordered
-algorithms (SSSP delta-stepping) only; not applicable to BFS.
+`strategy`: `"serial"`, `"static-vertex-parallel"`, `"dynamic-vertex-parallel"`,
+`"edge-aware-dynamic-vertex-parallel"`
+
+`grain_size` is an int. `direction` restricts the command to one half of a
+hybrid direction; `"all"` applies it to both.
+
+## 3. Frontier representation
+
+`configApplyDenseVertexSet(label, config, vertexset="src-vertexset", direction="all")`
+
+`config`: `"bitvector"`, `"boolean-array"`
+`vertexset`: `"src-vertexset"`
+
+Applies to a pull iteration space. On a hybrid direction, scope it with
+`direction="DensePull"`.
+
+## 4. Cache segmentation
+
+`configApplyNumSSG(label, config, num_segment, direction="all")`
+
+`config`: `"fixed-vertex-count"`
+`num_segment`: an int, or the string `"argv[N]"` to take it from the command
+line at run time.
+
+Requires `direction="DensePull"`. Segments partition the vertex data so that
+one segment's working set can fit in cache.
+
+## 5. NUMA
+
+`configApplyNUMA(label, config, direction="all")`
+
+`config`: `"serial"`, `"static-parallel"`, `"dynamic-parallel"`
+
+Requires `direction="DensePull"`.
+
+## 6. Fusion
+
+`fuseFields(field1, field2)` or `fuseFields([field, ...])` lays out multiple
+vertex data fields as an array of structs.
+`fuseForLoop(loop1, loop2, fused_label)` fuses two labelled loops.
+`fuseApplyFunctions(apply1, apply2, fused_name)` fuses two labelled apply
+operators.
+`splitForLoop(loop, label1, label2, range1, range2)` splits one loop in two.
+
+## Other operator settings
+
+`setApply(label, value)`, where `value` is one of:
+`"push"`, `"pull"`, `"hybrid_dense"`, `"hybrid_dense_forward"`, `"serial"`,
+`"parallel"`, `"enable_deduplication"`, `"disable_deduplication"`,
+`"sliding_queue"`, `"pull_frontier_bitvector"`,
+`"pull_edge_based_load_balance"`, `"numa_aware"`, `"lazy_priority_update"`,
+`"eager_priority_update"`, `"eager_priority_update_with_merge"`,
+`"constant_sum_reduce_before_update"`
+
+`setApply(label, value, int_param)`, where `value` is one of:
+`"pull_edge_based_load_balance"`, `"pull"`, `"hybrid_dense"`, `"num_segment"`,
+`"delta"`, `"bucket_merge_threshold"`, `"num_open_buckets"`, `"grain_size"`
+
+`configApplyDeduplication(label, config)` with `config` one of
+`"enable_deduplication"`, `"disable_deduplication"`
+
+`configParForGrainSize(label, int)`
+
+`configIntersection(label, method)` with `method` one of
+`"NaiveIntersection"`, `"MultiskipIntersection"`, `"HiroshiIntersection"`,
+`"BinarySearchIntersection"`, `"CombinedIntersection"`
+
+`configApplyPriorityUpdate(label, config)` with `config` one of
+`"lazy_priority_update"`, `"eager_priority_update"`,
+`"eager_priority_update_with_merge"`, and
+`configApplyPriorityUpdateDelta(label, int_delta)` configure priority-based
+(ordered) traversal.

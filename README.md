@@ -20,6 +20,9 @@ harness/          the harness itself
   validate_schedule.py   compiles a schedule, classifies the outcome
   reference.py    memorization check against published schedules
   graph_stats.py  computes graph statistics from an edge list
+  applicability.py  which knobs can help, given machine + graph + algorithm
+  analyze.py      turns a completed pilot into results/summary.md
+  bench.py        compiles and times the generated C++ (Linux)
   run_pilot.py    the pilot loop
 results/          all output, plus NOTES.md (read this before interpreting)
 graphit/          upstream GraphIt clone (not tracked here)
@@ -160,3 +163,53 @@ Self-test the validator against known-good and known-bad schedules:
 ```
 python harness/validate_schedule.py
 ```
+
+Verify every value documented in `knobs.md` by actually compiling it:
+
+```
+python harness/verify_knobs.py
+```
+
+Run this after any edit to `knobs.md`. That file is spliced verbatim into the
+prompt, so a wrong value there is not a documentation bug, it is a guaranteed
+model failure that looks like the model's fault. The header comments in
+`graphit/include/graphit/frontend/high_level_schedule.h` document several
+values the compiler rejects, so do not trust them. Takes a few minutes because
+each claim is a real compile.
+
+Time the generated schedules on a Linux machine with a working GraphIt
+toolchain (see the section below).
+
+## Timing the schedules (Linux)
+
+`harness/bench.py` compiles and times the generated C++ from a completed pilot.
+Run it on a machine with a working GraphIt toolchain, ideally the one described
+in `harness/machine.json`. It needs no API key and makes no network calls;
+everything it uses is already in `results/`.
+
+`graphit/` is not tracked in this repo, so a fresh clone does not contain it.
+Point `--graphit-root` at your own GraphIt checkout (built at the same commit
+the pilot used, currently `2e01497`):
+
+```
+python3 harness/bench.py --graphit-root ~/path/to/graphit
+python3 harness/bench.py --graphit-root ~/path/to/graphit --reps 20
+python3 harness/bench.py --graphit-root ~/path/to/graphit --dry-run
+```
+
+`--runtime-lib` and `--graph` override those two paths individually if your
+layout differs.
+
+It matches `graphit_autotuner.py` exactly so the numbers are comparable to an
+autotuner run on the same machine:
+
+* compile with `g++ -std=gnu++1y -DOPENMP -fopenmp -I <runtime_lib> -O3`
+* score each run as the minimum of the 10 in-program trials, which is what the
+  autotuner's `parse_running_time()` does
+* repeat that `--reps` times and report min, median, mean and stdev
+
+Identical schedules compile to identical C++, so it groups by codegen hash and
+times each distinct program once. It includes the no-schedule baseline as the
+reference and reports speedup against it. Output goes to
+`results/bench_<hostname>.{json,csv,png}`; the plot needs matplotlib and is
+skipped with a message if it is not installed.

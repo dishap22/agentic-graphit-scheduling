@@ -89,9 +89,7 @@ specific machine and input graph described below.
 ```
 
 The only scheduling label in this algorithm is `{labels}` (written `#s1#` in
-the source above). Every scheduling command must target that label. GraphIt
-silently IGNORES a command naming a label that does not exist -- it will not
-error, it will just produce the default schedule -- so do not invent labels.
+the source above). Every scheduling command must target that label.
 
 ## The scheduling language
 

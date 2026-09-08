@@ -106,8 +106,22 @@ def validate(algo_path, schedule_text, tag):
         res["outcome"] = NO_OUTPUT
         return res
 
+    # GraphIt calls exit(0) -- SUCCESS -- after printing "unrecognized schedule
+    # for apply: <value>" (high_level_schedule.cpp:381). The output file is
+    # created but left empty, so returncode alone says the schedule was fine
+    # when it was actually refused. Treat empty codegen as a rejection.
+    with open(cpp_path, encoding="utf-8", errors="replace") as _fh:
+        _is_empty = not _fh.read().strip()
+    if _is_empty:                      # remove only after the handle is closed
+        res["outcome"] = REJECTED
+        res["reject_mode"] = "exit0_empty_output"
+        res["cpp_file"] = None
+        os.remove(cpp_path)
+        return res
+
     res["cpp_file"] = cpp_path
     res["cpp_sha256"] = _sha(cpp_path)
+    res["reject_mode"] = None
     res["baseline_sha256"] = _sha(base)
     if res["cpp_sha256"] != res["baseline_sha256"]:
         res["outcome"] = OK
@@ -133,10 +147,11 @@ if __name__ == "__main__":
         "selftest_bad_value": 'schedule:\n    program->configApplyDirection("s1", "TurboPush");\n',
         "selftest_bad_label": 'schedule:\n    program->configApplyDirection("s99", "DensePull");\n',
         "selftest_default_noop": 'schedule:\n    program->configApplyDirection("s1", "SparsePush")->configApplyParallelization("s1", "serial");\n',
+        "selftest_exit0_empty": 'schedule:\n    program->configApplyDeduplication("s1", "disable");\n',
     }
     expect = {"selftest_good": OK, "selftest_bad_syntax": SYNTAX,
               "selftest_bad_value": REJECTED, "selftest_bad_label": SILENT_FALLBACK,
-              "selftest_default_noop": NO_OP}
+              "selftest_default_noop": NO_OP, "selftest_exit0_empty": REJECTED}
     fails = 0
     for tag, txt in cases.items():
         r = validate(algo, txt, tag)
