@@ -2,6 +2,5 @@
 __pycache__/
 *.pyc
 *.pdf
-graphit/
 NOTES.md
 results/summary.md
