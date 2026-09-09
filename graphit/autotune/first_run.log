@@ -1,0 +1,17 @@
+/home/hp/.local/lib/python3.10/site-packages/opentuner-0.8.8-py3.10.egg/opentuner/search/driver.py:183: SAWarning: Object of type <DesiredResult> not in session, add operation along 'TuningRun.desired_results' will not proceed
+  self.session.flush()  # populate configuration_id
+input graph: ../test/graphs/rmat10.el
+{'direction': 'DensePush-SparsePush', 'parallelization': 'dynamic-vertex-parallel', 'numSSG': 12, 'DenseVertexSet': 'bitvector', 'delta': 509360, 'bucket_update_strategy': 'eager_priority_update_with_merge'}
+schedule: 
+    program->configApplyDirection("s1", "DensePush-SparsePush");
+    program->configApplyParallelization("s1", "dynamic-vertex-parallel");
+    program->configApplyPriorityUpdateDelta("s1", 509360 );
+    program->configApplyPriorityUpdate("s1", "eager_priority_update_with_merge" );
+schedule_0
+python ../build/bin/graphitc.py -a  apps/bfs_benchmark.gt -f schedule_0 -i ../include/ -l ../build/lib/libgraphitlib.a  -o test.cpp
+g++ -std=gnu++1y -DOPENMP -fopenmp -I ../src/runtime_lib/ -O3  test.cpp -o test
+run_cmd: numactl -i all ./test ../test/graphs/rmat10.el  > test.out
+run result: {'time': 0.015256881713867188, 'timeout': False, 'returncode': 0, 'stdout': b'', 'stderr': b''}
+running time: 0.000174
+[    10s]    INFO opentuner.search.plugin.DisplayPlugin: tests=1, best #369, cost time=0.0002, found by UniformGreedyMutation
+('Final Configuration:', {'direction': 'DensePush-SparsePush', 'parallelization': 'dynamic-vertex-parallel', 'numSSG': 12, 'DenseVertexSet': 'bitvector', 'delta': 509360, 'bucket_update_strategy': 'eager_priority_update_with_merge'})

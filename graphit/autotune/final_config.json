@@ -1,0 +1,1 @@
+{"bucket_update_strategy": "eager_priority_update", "delta": 152724, "direction": "SparsePush", "parallelization": "dynamic-vertex-parallel", "numSSG": 7, "DenseVertexSet": "bitvector"}
