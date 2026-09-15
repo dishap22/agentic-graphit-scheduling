@@ -84,8 +84,7 @@ echo "OMP_NUM_THREADS=$OMP_NUM_THREADS"
 if [ ! -f "$GRAPH_TC" ]; then
   echo "ERROR: no benchmark graph at $GRAPH_TC"
   echo "  Build the generator and make one (see README):"
-  echo "    g++ -std=gnu++1y -O3 -fopenmp -I $GRAPHIT/src/runtime_lib \\"
-  echo "        -I $GRAPHIT/src/runtime_lib/infra_gapbs \\"
+  echo "    g++ -std=gnu++1y -O3 -DOPENMP -fopenmp -I $GRAPHIT/src/runtime_lib \\"
   echo "        harness/gen_benchmark_graph.cc -o gen_benchmark_graph"
   echo "    mkdir -p $REPO/graphs && ./gen_benchmark_graph -g 18 -k 16 -s -e $GRAPH_TC"
   exit 1

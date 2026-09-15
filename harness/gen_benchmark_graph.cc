@@ -7,8 +7,12 @@
 // Build it against GraphIt's bundled GAPBS headers:
 //
 //   g++ -std=gnu++1y -O3 -fopenmp \
-//       -I <graphit>/src/runtime_lib -I <graphit>/src/runtime_lib/infra_gapbs \
+//       -DOPENMP -I <graphit>/src/runtime_lib \
 //       harness/gen_benchmark_graph.cc -o gen_benchmark_graph
+//
+// One -I only, and it must be runtime_lib itself, not infra_gapbs: intrinsics.h
+// includes its siblings as "infra_gapbs/...". -DOPENMP matches how the tuner
+// and bench.py build, so parallel.h takes the same branch here.
 //
 // Then generate a symmetric 2^18-vertex R-MAT with average degree 16:
 //
@@ -35,11 +39,15 @@
 
 #include <iostream>
 
-#include "benchmark.h"
-#include "builder.h"
-#include "command_line.h"
-#include "graph.h"
-#include "writer.h"
+// GraphIt's GAPBS headers are NOT standalone. infra_gapbs/graph.h declares a
+// member of type julienne::graph<julienne::symmetricVertex>, and that namespace
+// is assembled by intrinsics.h immediately before it includes the GAPBS
+// headers. Including builder.h or graph.h directly fails with
+//   error: 'julienne' does not name a type
+// Every GraphIt-generated program includes intrinsics.h and nothing else, so do
+// the same. It reaches CLConvert, Builder, Graph and Writer: intrinsics.h pulls
+// benchmark.h, which pulls builder.h, graph.h and writer.h.
+#include "intrinsics.h"
 
 int main(int argc, char *argv[]) {
   CLConvert cli(argc, argv, "gen_benchmark_graph");

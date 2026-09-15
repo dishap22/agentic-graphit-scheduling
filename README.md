@@ -181,8 +181,7 @@ them are noise. `harness/gen_benchmark_graph.cc` is the missing GAPBS
 `converter.cc` main, built against the generator GraphIt already vendors:
 
 ```
-g++ -std=gnu++1y -O3 -fopenmp -I graphit/src/runtime_lib \
-    -I graphit/src/runtime_lib/infra_gapbs \
+g++ -std=gnu++1y -O3 -DOPENMP -fopenmp -I graphit/src/runtime_lib \
     harness/gen_benchmark_graph.cc -o gen_benchmark_graph
 ./gen_benchmark_graph -g 18 -k 16 -s -e rmat18_sym.el
 python3 harness/autotune_study.py --make-weighted rmat18_sym.el
