@@ -145,14 +145,31 @@ KNOB_VALUES = {
     "bucket_update_strategy": ["eager_priority_update", "eager_priority_update_with_merge",
                                "lazy_priority_update"],
 }
-PROBE_BASE_CFG = {
-    "direction": "SparsePush",
-    "parallelization": "dynamic-vertex-parallel",
-    "numSSG": 1,
-    "NUMA": "serial",
-    "DenseVertexSet": "boolean-array",
-    "delta": 1,
-    "bucket_update_strategy": "lazy_priority_update",
+# Two base configs, and BOTH are needed. write_cfg_to_schedule only emits the
+# numSSG, DenseVertexSet and NUMA commands when the direction is DensePull or
+# SparsePush-DensePull, so probing those knobs from a SparsePush base tests
+# nothing -- the command never appears in the schedule and the codegen is
+# trivially identical. A knob is dead only if it is dead under BOTH bases.
+# The DensePull base uses numSSG 2 because NUMA additionally requires numSSG > 1.
+PROBE_BASES = {
+    "SparsePush": {
+        "direction": "SparsePush",
+        "parallelization": "dynamic-vertex-parallel",
+        "numSSG": 1,
+        "NUMA": "serial",
+        "DenseVertexSet": "boolean-array",
+        "delta": 1,
+        "bucket_update_strategy": "lazy_priority_update",
+    },
+    "DensePull": {
+        "direction": "DensePull",
+        "parallelization": "dynamic-vertex-parallel",
+        "numSSG": 2,
+        "NUMA": "serial",
+        "DenseVertexSet": "boolean-array",
+        "delta": 1,
+        "bucket_update_strategy": "lazy_priority_update",
+    },
 }
 
 
@@ -640,10 +657,13 @@ def knob_probe(algos, graphit_root, tuner_py, a):
     shutil.rmtree(workdir, ignore_errors=True)
     os.makedirs(workdir)
     cwd0 = os.getcwd()
-    out = {"base_config": PROBE_BASE_CFG,
-           "method": "vary one knob, hold the rest at base_config, hash the"
-                     " generated C++. n_distinct_programs == 1 means the knob"
-                     " cannot affect this algorithm at all.",
+    out = {"bases": PROBE_BASES,
+           "method": "vary one knob, hold the rest at a base config, hash the"
+                     " generated C++. Run under BOTH bases: numSSG,"
+                     " DenseVertexSet and NUMA commands are only emitted for"
+                     " DensePull directions, so a SparsePush-only probe would"
+                     " call them dead when they are merely gated. A knob is"
+                     " dead only if it produces one program under both bases.",
            "algos": {}}
     try:
         os.chdir(workdir)
@@ -652,34 +672,47 @@ def knob_probe(algos, graphit_root, tuner_py, a):
             algo_file = os.path.join(ALGO_DIR, spec["gt"])
             per_knob = {}
             for knob, values in KNOB_VALUES.items():
-                seen, detail = {}, []
-                for v in values:
-                    cfg = dict(PROBE_BASE_CFG)
-                    cfg[knob] = v
-                    try:
-                        sched = write_schedule_for_cfg(cfg, tuner_module)
-                    except Exception as e:                       # noqa: BLE001
-                        detail.append({"value": v, "error": "schedule writer: {0}".format(e)})
-                        continue
-                    rc, log = graphitc_compile(graphit_root, algo_file, "schedule_0",
-                                               "probe.cpp", workdir)
-                    cpp = os.path.join(workdir, "probe.cpp")
-                    if rc != 0 or not os.path.exists(cpp) or os.path.getsize(cpp) == 0:
-                        # graphitc exits 0 with an empty file when it refuses a
-                        # schedule, so size is the real signal, not returncode.
-                        detail.append({"value": v, "codegen_sha": None,
-                                       "rejected": True, "log": (log or "")[-400:]})
-                        continue
-                    h = short(sha256_file(cpp))
-                    seen[h] = seen.get(h, 0) + 1
-                    detail.append({"value": v, "codegen_sha": h, "rejected": False})
-                    os.remove(cpp)
+                per_base = {}
+                for base_name, base_cfg in PROBE_BASES.items():
+                    seen, detail = {}, []
+                    for v in values:
+                        cfg = dict(base_cfg)
+                        cfg[knob] = v
+                        try:
+                            write_schedule_for_cfg(cfg, tuner_module)
+                        except Exception as e:                   # noqa: BLE001
+                            detail.append({"value": v,
+                                           "error": "schedule writer: {0}".format(e)})
+                            continue
+                        rc, log = graphitc_compile(graphit_root, algo_file, "schedule_0",
+                                                   "probe.cpp", workdir)
+                        cpp = os.path.join(workdir, "probe.cpp")
+                        if rc != 0 or not os.path.exists(cpp) or os.path.getsize(cpp) == 0:
+                            # graphitc exits 0 with an empty file when it refuses
+                            # a schedule, so size is the signal, not returncode.
+                            detail.append({"value": v, "codegen_sha": None,
+                                           "rejected": True, "log": (log or "")[-400:]})
+                            continue
+                        h = short(sha256_file(cpp))
+                        seen[h] = seen.get(h, 0) + 1
+                        detail.append({"value": v, "codegen_sha": h, "rejected": False})
+                        os.remove(cpp)
+                    per_base[base_name] = {
+                        "values_tried": len(values),
+                        "n_distinct_programs": len(seen),
+                        "n_rejected": sum(1 for d in detail if d.get("rejected")),
+                        "detail": detail,
+                    }
+                best = max(b["n_distinct_programs"] for b in per_base.values())
                 per_knob[knob] = {
-                    "values_tried": len(values),
-                    "n_distinct_programs": len(seen),
-                    "n_rejected": sum(1 for d in detail if d.get("rejected")),
-                    "dead_for_this_algo": len(seen) <= 1,
-                    "detail": detail,
+                    "n_distinct_programs_best_base": best,
+                    "dead_for_this_algo": best <= 1,
+                    # A knob live under one base and dead under the other is
+                    # GATED, not dead: it only bites for some directions, so its
+                    # real contribution to the space is conditional.
+                    "gated": best > 1 and min(b["n_distinct_programs"]
+                                              for b in per_base.values()) <= 1,
+                    "per_base": per_base,
                 }
             out["algos"][name] = per_knob
     finally:
@@ -691,26 +724,38 @@ def knob_probe(algos, graphit_root, tuner_py, a):
 
 def print_probe(probe):
     """The decisive readout: how much of the tuner's search space is real here."""
+    bases = sorted((probe.get("bases") or {}))
     for name, knobs in sorted((probe.get("algos") or {}).items()):
         print("\n  {0}".format(name))
-        print("    {0:<26} {1:>7} {2:>10} {3:>9}  {4}".format(
-            "knob", "values", "distinct", "rejected", "verdict"))
-        print("    " + "-" * 68)
+        header = "    {0:<24}".format("knob")
+        for b in bases:
+            header += " {0:>13}".format("under " + b)
+        print(header + "  verdict")
+        print("    " + "-" * (26 + 14 * len(bases) + 34))
         for knob in sorted(knobs):
             v = knobs[knob]
-            if v["n_rejected"] == v["values_tried"]:
-                verdict = "EVERY value rejected"
-            elif v["dead_for_this_algo"]:
-                verdict = "dead: cannot change this program"
+            row = "    {0:<24}".format(knob)
+            for b in bases:
+                pb = v["per_base"][b]
+                cell = "{0} prog".format(pb["n_distinct_programs"])
+                if pb["n_rejected"]:
+                    cell += "/{0}rej".format(pb["n_rejected"])
+                row += " {0:>13}".format(cell)
+            if v["dead_for_this_algo"]:
+                verdict = "dead everywhere"
+            elif v["gated"]:
+                verdict = "REAL, but only for DensePull directions"
             else:
                 verdict = "real"
-            print("    {0:<26} {1:>7} {2:>10} {3:>9}  {4}".format(
-                knob, v["values_tried"], v["n_distinct_programs"],
-                v["n_rejected"], verdict))
+            print(row + "  " + verdict)
         dead = [k for k in knobs if knobs[k]["dead_for_this_algo"]]
+        gated = [k for k in knobs if knobs[k].get("gated")]
         if dead:
             print("    -> turns spent moving {0} cannot find anything".format(
                 ", ".join(sorted(dead))))
+        if gated:
+            print("    -> {0} only bite under DensePull; under a push direction"
+                  " they are wasted too".format(", ".join(sorted(gated))))
 
 
 # ---------------------------------------------------------------------------
