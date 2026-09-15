@@ -1,2 +1,0 @@
-/usr/bin/ar qc lib/libgtest.a CMakeFiles/gtest.dir/test/input/extern_add_one.cpp.o CMakeFiles/gtest.dir/test/gtest/gtest-all.cc.o
-/usr/bin/ranlib lib/libgtest.a

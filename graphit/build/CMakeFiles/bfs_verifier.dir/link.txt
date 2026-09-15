@@ -1,1 +1,0 @@
-/usr/bin/c++ CMakeFiles/bfs_verifier.dir/test/verifiers/bfs_verifier.cpp.o -o bin/bfs_verifier 

@@ -1,1 +1,0 @@
-/usr/bin/c++ CMakeFiles/sssp_verifier.dir/test/verifiers/sssp_verifier.cpp.o -o bin/sssp_verifier 

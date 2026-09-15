@@ -1,1 +1,0 @@
-/usr/bin/c++ CMakeFiles/ppsp_verifier.dir/test/verifiers/ppsp_verifier.cpp.o -o bin/ppsp_verifier 

@@ -1,1 +1,0 @@
-/usr/bin/c++ CMakeFiles/bc_verifier.dir/test/verifiers/bc_verifier.cpp.o -o bin/bc_verifier 

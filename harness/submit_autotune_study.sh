@@ -92,7 +92,7 @@ if [ ! -f "$GRAPH_TC" ]; then
 fi
 if [ ! -f "$GRAPH_SSSP" ]; then
   echo "=== deriving the weighted graph for SSSP ==="
-  python harness/autotune_study.py --make-weighted "$GRAPH_TC" --dry-run >/dev/null
+  python harness/autotune_study.py --make-weighted "$GRAPH_TC"
 fi
 
 echo "=== parser selftest ==="

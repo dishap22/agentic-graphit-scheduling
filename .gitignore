@@ -4,3 +4,4 @@ __pycache__/
 *.pdf
 NOTES.md
 results/summary.md
+graphit/build/

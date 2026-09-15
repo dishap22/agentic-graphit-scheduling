@@ -185,7 +185,7 @@ g++ -std=gnu++1y -O3 -fopenmp -I graphit/src/runtime_lib \
     -I graphit/src/runtime_lib/infra_gapbs \
     harness/gen_benchmark_graph.cc -o gen_benchmark_graph
 ./gen_benchmark_graph -g 18 -k 16 -s -e rmat18_sym.el
-python3 harness/autotune_study.py --make-weighted rmat18_sym.el --dry-run
+python3 harness/autotune_study.py --make-weighted rmat18_sym.el
 ```
 
 That is a symmetric 2^18-vertex R-MAT, average degree 16 (~4M edges, ~17 MB
@@ -213,7 +213,7 @@ or by hand:
 
 ```
 python3 harness/autotune_study.py --patch-tuner     # see below
-python3 harness/autotune_study.py --make-weighted graphit/test/graphs/rmat10.el --dry-run
+python3 harness/autotune_study.py --make-weighted graphit/test/graphs/rmat10.el
 python3 harness/autotune_study.py --calibrate       # real per-turn cost
 python3 harness/autotune_study.py --budgets 10,100,500,1000 --repeats 3
 ```

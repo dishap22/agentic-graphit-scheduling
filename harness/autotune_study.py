@@ -1231,9 +1231,12 @@ def main():
             die("--make-weighted: no such file " + src)
         dst = os.path.splitext(src)[0] + ".wel"
         n = make_weighted(src, dst, a.weight_max, a.seed)
-        print("wrote {0} ({1} edges, weights 1..{2}, seed {3})".format(
-            dst, n, a.weight_max, a.seed))
-        a.graph_sssp = a.graph_sssp or dst
+        print("wrote {0}".format(dst))
+        print("  {0} edges, weights 1..{1}, seed {2}".format(n, a.weight_max, a.seed))
+        # Terminal action. It was previously followed by the preflight, which
+        # made a successful conversion print a wall of warnings about SLURM and
+        # unbuilt toolchains that have nothing to do with converting a file.
+        return
     ALGOS["tc"]["graph"] = os.path.abspath(a.graph_tc) if a.graph_tc else \
         os.path.join(graphit_root, "test", "graphs", "rmat10.el")
     ALGOS["sssp"]["graph"] = os.path.abspath(a.graph_sssp) if a.graph_sssp else None
