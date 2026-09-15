@@ -186,6 +186,14 @@ def run_cmd(args, cwd=None, timeout=120, env=None):
         return 124, "timed out after {0}s".format(timeout)
 
 
+def graphit_commit(graphit_root):
+    """The GraphIt commit, or an honest marker that there is no way to tell."""
+    if not os.path.isdir(os.path.join(graphit_root, ".git")):
+        return "UNKNOWN: {0} is not a git checkout (no .git), so the GraphIt "                "version cannot be determined from it".format(graphit_root)
+    rc, out = run_cmd(["git", "-C", graphit_root, "rev-parse", "HEAD"], timeout=30)
+    return out.strip() if rc == 0 else "UNKNOWN: git rev-parse failed"
+
+
 def machine_info():
     _, lscpu = run_cmd(["lscpu"], timeout=20)
     model = ""
@@ -1311,7 +1319,10 @@ def main():
         "args": vars(a),
         "machine": machine_info(),
         "graphit_root": graphit_root,
-        "graphit_commit": run_cmd(["git", "-C", graphit_root, "rev-parse", "HEAD"])[1].strip(),
+        # Only meaningful if graphit/ is its OWN repo. When it is a plain copy,
+        # `git -C graphit` walks up and reports the PARENT repo's commit, which
+        # would record this study against the wrong provenance entirely.
+        "graphit_commit": graphit_commit(graphit_root),
         "tuner_sha256": sha256_file(tuner_py) if os.path.exists(tuner_py) else None,
         "tuner_patches_outstanding": tuner_patch_status(
             tuner_py, not shutil.which("numactl")) if os.path.exists(tuner_py) else None,
