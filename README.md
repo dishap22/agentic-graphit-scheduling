@@ -150,6 +150,117 @@ API_ERROR              the model call failed
 and indicate a problem with the harness or the toolchain rather than with the
 proposed schedule.
 
+## Autotuner budget study (triangle counting, SSSP)
+
+`harness/autotune_study.py` answers a separate question from the pilot: given
+10, 100, 500 or 1000 tuning turns, how good a schedule does GraphIt's
+OpenTuner autotuner find, and how long do you wait for it? A *turn* is one
+OpenTuner `--test-limit` unit — one candidate schedule generated, compiled with
+`graphitc`, compiled again with `g++ -O3`, and run. The second compile
+dominates the wall clock, so "tuning time" is mostly compile time.
+
+The two algorithms are pinned into `harness/algos/` so the study has fixed
+inputs: `tc.gt` (from `graphit/apps/`) and `sssp_benchmark.gt` (from
+`graphit/autotune/apps/`). Both carry the `#s1#` label the autotuner needs.
+
+Linux only — the autotuner shells out to `rm`, `numactl` and g++. Three modes
+work anywhere, and are worth running on the laptop first:
+
+```
+python harness/autotune_study.py --selftest    # check the stdout parser
+python harness/autotune_study.py --estimate    # cost projection
+python harness/autotune_study.py --dry-run     # the plan + a preflight report
+```
+
+### Getting a benchmark graph
+
+The graphs in `graphit/test/graphs/` are correctness fixtures, not benchmarks:
+`rmat10` is 1024 vertices / 20,992 edges, and `monaco.bin` is 1590 vertices /
+4263 arcs with a 39.5 KB CSR — both fit in cache, so schedule differences on
+them are noise. `harness/gen_benchmark_graph.cc` is the missing GAPBS
+`converter.cc` main, built against the generator GraphIt already vendors:
+
+```
+g++ -std=gnu++1y -O3 -fopenmp -I graphit/src/runtime_lib \
+    -I graphit/src/runtime_lib/infra_gapbs \
+    harness/gen_benchmark_graph.cc -o gen_benchmark_graph
+./gen_benchmark_graph -g 18 -k 16 -s -e rmat18_sym.el
+python3 harness/autotune_study.py --make-weighted rmat18_sym.el --dry-run
+```
+
+That is a symmetric 2^18-vertex R-MAT, average degree 16 (~4M edges, ~17 MB
+CSR), plus the weighted `.wel` SSSP needs. The generator is seeded, so the
+command reproduces the graph anywhere — commit the command, not the 50 MB file.
+Do not pass `-w`: GraphIt's vendored `builder.h` has the `InsertWeights()` call
+commented out, so synthetic weighted graphs come out with uninitialised weights.
+
+Before queueing anything long, run the knob probe on its own. It compiles one
+`.gt` per knob value and hashes the generated C++, so it needs no graph, no
+`g++` and no tuning, and it finishes in about a minute. It tells you whether
+the tuner's search space is real for these algorithms at all:
+
+```
+python3 harness/autotune_study.py --probe-only
+```
+
+Run the sweep inside one exclusive allocation, never split across jobs:
+
+```
+sbatch harness/submit_autotune_study.sh
+```
+
+or by hand:
+
+```
+python3 harness/autotune_study.py --patch-tuner     # see below
+python3 harness/autotune_study.py --make-weighted graphit/test/graphs/rmat10.el --dry-run
+python3 harness/autotune_study.py --calibrate       # real per-turn cost
+python3 harness/autotune_study.py --budgets 10,100,500,1000 --repeats 3
+```
+
+### Things that will bite you
+
+**The autotuner does not run as shipped.** `graphit_autotuner.py` has a Python 2
+`print` statement, calls `python` (absent on Ubuntu 22.04+ and Rocky 8),
+hardcodes `-DCILK -fcilkplus` (removed in GCC 8), and prefixes runs with
+`numactl` (missing on RCE and Ada). `--patch-tuner` applies all four and keeps
+a `.orig`; preflight refuses to start until they are applied. The first three
+are defects in GraphIt and change the baseline being compared against, so
+state them in any writeup.
+
+**The tuner's own best time is biased low** — it is the minimum of N noisy
+samples, and the bias grows with N, which is the axis under study. Quoting it
+would manufacture a budget effect out of noise. Every winning schedule is
+therefore re-timed cleanly afterwards; `verified_median_s` is the column to
+report and `tuner_best_s` is kept only so the gap is visible.
+
+**`--mode prefix` (the default) runs one 1000-turn job per repeat** and reads
+the smaller budgets off its prefix. `--test-limit` only decides when OpenTuner
+stops and is not visible to the search techniques, so the first 100 turns of a
+1000-turn run come from the same process as a 100-turn run. That is a 38%
+saving at these budgets. `--mode independent` runs a separate process per
+budget if you would rather not lean on the argument.
+
+**Most of the search space is dead for these two algorithms.** SSSP here is
+Bellman-Ford, not delta-stepping, and TC is an `edges.apply`; neither has a
+priority queue, so the tuner's `delta` and `bucket_update_strategy` parameters
+have nothing to bind to, and `parallelization` is a one-element enum that is
+never searched at all. The knob probe measures this rather than asserting it:
+it varies one knob at a time and hashes the generated C++, and reports which
+knobs produce exactly one distinct program. Turns spent on those cannot find
+anything.
+
+**TC's most important knob is not tuned.** `configIntersection` on label `s2`
+(Naive / Hiroshi / Multiskip / Combined) is what actually moves triangle
+counting, and the stock manipulator has no parameter for it. TC also times
+`edges.relabel()` inside its timed region, which dilutes whatever the `s1`
+schedule does.
+
+Output lands in `results/autotune/`: `summary.md` (read first), `summary.csv`,
+`manifest.json`, `runs/*.json` with the full per-turn trajectory, `bench.json`,
+`knob_probe.json`, and `budget_curve.png`. Interrupted sweeps resume — a
+completed run is not recomputed unless `--force`.
+
 ## Other tools
 
 Compute statistics for a graph file:
