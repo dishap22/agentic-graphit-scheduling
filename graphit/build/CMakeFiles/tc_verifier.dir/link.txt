@@ -1,0 +1,1 @@
+/usr/bin/c++ CMakeFiles/tc_verifier.dir/test/verifiers/tc_verifier.cpp.o -o bin/tc_verifier 
