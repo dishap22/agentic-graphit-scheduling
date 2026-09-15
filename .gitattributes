@@ -1,0 +1,8 @@
+# Force LF for everything that ever gets copied to Linux. core.autocrlf=true
+# checks these out with CRLF on Windows, and scp ships the working-tree bytes
+# verbatim -- sbatch then refuses the script outright ("DOS line breaks"), while
+# python and g++ silently tolerate it. Pinning eol here makes a direct scp safe.
+*.sh  text eol=lf
+*.py  text eol=lf
+*.cc  text eol=lf
+*.gt  text eol=lf

@@ -251,6 +251,24 @@ TUNER_PATCHES = [
     ("hardcodes -DCILK -fcilkplus; Cilk Plus was removed in GCC 8",
      re.compile(r"^(\s*compile_cpp_cmd = par_compiler \+ ' -std=gnu\+\+1y )-DCILK -fcilkplus"),
      r"\1-DOPENMP -fopenmp"),
+    # run_precompiled() ends with:
+    #     elif run_result['returncode'] != 0:
+    #         if killed_process_report_runtime_limit == 1 and stderr == 'Killed\n':
+    #             return Result(time=runtime_limit)
+    #         else:
+    #             print(str(run_result)); exit()
+    # so ANY candidate that exits nonzero for a reason other than the OOM killer
+    # terminates the entire tuning run. A segfaulting schedule is a bad
+    # schedule, not a reason to abandon the search -- observed on tc.gt, where
+    # DensePush-SparsePush segfaults (returncode 245 = 256-11 = SIGSEGV) and
+    # killed the tuner on turn 1. Score it worst-possible and carry on, which is
+    # what the timeout branch immediately above already does.
+    # Indentation is load-bearing: the other exit() in this file, in
+    # write_par_schedule, sits at 12 spaces and must not be touched.
+    ("a crashing candidate calls exit() and kills the whole tuning run",
+     re.compile(r"^ {16}exit\(\)\s*$"),
+     "                return opentuner.resultsdb.models.Result("
+     "time=self.args.runtime_limit)"),
 ]
 NUMACTL_PATCH = (
     "prefixes the run with `numactl -i all`, which is not installed here",
@@ -580,7 +598,41 @@ def execute_run(run_id, spec, graph, test_limit, tuner_py, graphit_root, flags, 
 # reading budgets off a trajectory
 # ---------------------------------------------------------------------------
 
-def budget_slice(turns, budget):
+# Knobs the tuner only writes into the schedule for a pull direction. Probing
+# them from a push base shows nothing, and spending a turn on them while the
+# direction is push is a wasted turn. Confirmed by the knob probe, not assumed.
+GATED_ON_PULL = ("numSSG", "DenseVertexSet", "NUMA")
+PULL_DIRECTIONS = ("DensePull", "SparsePush-DensePull")
+
+
+def live_knobs_from_probe(probe, algo):
+    """Knobs the probe measured as able to change this algorithm's codegen."""
+    knobs = (probe.get("algos") or {}).get(algo)
+    if not knobs:
+        return None
+    return {k for k, v in knobs.items() if not v.get("dead_for_this_algo")}
+
+
+def effective_config(cfg, live):
+    """Project a tuner config down to what can actually change the program.
+
+    Two configs with the same projection compile to the same C++, so the tuner
+    learned nothing from testing the second one. Counting distinct projections
+    is therefore the honest measure of what a budget bought, as opposed to
+    distinct_configs, which counts a changed `delta` as progress when `delta`
+    provably cannot alter the generated code.
+    """
+    eff = {}
+    for k, v in cfg.items():
+        if k not in live:
+            continue
+        if k in GATED_ON_PULL and cfg.get("direction") not in PULL_DIRECTIONS:
+            continue
+        eff[k] = v
+    return json.dumps(eff, sort_keys=True)
+
+
+def budget_slice(turns, budget, live=None):
     """Everything the tuner knew after `budget` turns."""
     head = turns[:budget]
     if not head:
@@ -595,6 +647,13 @@ def budget_slice(turns, budget):
         "distinct_configs": len({json.dumps(t["cfg"], sort_keys=True) for t in head}),
         "distinct_schedules": len({t["schedule_sha"] for t in head}),
     }
+    if live:
+        progs = {effective_config(t["cfg"], live) for t in head}
+        row["distinct_programs"] = len(progs)
+        row["turns_per_program"] = round(len(head) / float(len(progs)), 2)
+    else:
+        row["distinct_programs"] = None
+        row["turns_per_program"] = None
     if not measured:
         row.update({"best_s": None, "best_turn": None, "wall_to_best_s": None,
                     "best_cfg": None, "best_schedule": None})
@@ -835,7 +894,8 @@ def compile_and_time(graphit_root, algo_file, schedule_text, graph, reps, timeou
 CSV_COLS = ["algo", "graph", "mode", "repeat", "budget", "turns_used", "turns_measured",
             "turns_failed", "tuning_wall_s", "tuner_best_s", "best_turn",
             "wall_to_best_s", "wasted_turns_after_best", "distinct_configs",
-            "distinct_schedules", "verified_median_s", "verified_stdev_s",
+            "distinct_schedules", "distinct_programs", "turns_per_program",
+            "verified_median_s", "verified_stdev_s",
             "baseline_median_s", "speedup_vs_default", "codegen_sha",
             "direction", "numSSG", "DenseVertexSet", "NUMA", "bucket_update_strategy",
             "delta", "verify_error"]
@@ -894,7 +954,7 @@ def write_summary_md(rows, probe, baselines, manifest, path):
             w("No-schedule baseline: FAILED -- {0}\n".format(base.get("error")))
 
         w("| budget | turns used | tuning wall | tuner best (ms) | verified (ms) | "
-          "speedup vs default | best found at turn | distinct configs |")
+          "speedup vs default | best found at turn | distinct programs |")
         w("|---:|---:|---:|---:|---:|---:|---:|---:|")
         for r in sorted(arows, key=lambda x: (x["budget"], x["repeat"])):
             w("| {0} | {1} | {2} | {3} | {4} | {5} | {6} | {7} |".format(
@@ -902,7 +962,9 @@ def write_summary_md(rows, probe, baselines, manifest, path):
                 "{0:.0f}s".format(r["tuning_wall_s"]) if r["tuning_wall_s"] else "-",
                 fmt_ms(r["tuner_best_s"]), fmt_ms(r["verified_median_s"]),
                 "{0:.2f}x".format(r["speedup_vs_default"]) if r["speedup_vs_default"] else "-",
-                r["best_turn"] or "-", r["distinct_configs"]))
+                r["best_turn"] or "-",
+                "{0} (of {1} turns)".format(r["distinct_programs"], r["turns_used"])
+                if r["distinct_programs"] else r["distinct_configs"]))
         w("")
 
         pk = (probe.get("algos") or {}).get(algo)
@@ -1398,6 +1460,22 @@ def main():
     with open(os.path.join(OUT, "manifest.json"), "w", encoding="utf-8") as fh:
         json.dump(manifest, fh, indent=2, default=str)
 
+    # ---- knob probe ------------------------------------------------------
+    # Runs FIRST, for two reasons: it tells you whether anything is tunable at
+    # all before you spend hours finding out, and its results are what let the
+    # trajectory below be projected onto the knobs that can actually change the
+    # generated program.
+    probe = {}
+    if not a.no_probe:
+        print("\nknob probe: which parameters actually change the generated code")
+        probe = knob_probe(a.algos, graphit_root, tuner_py, a)
+        with open(os.path.join(OUT, "knob_probe.json"), "w", encoding="utf-8") as fh:
+            json.dump(probe, fh, indent=2)
+        if probe.get("error"):
+            print("  skipped: " + probe["error"])
+        else:
+            print_probe(probe)
+
     # ---- tuning ----------------------------------------------------------
     results = []
     for i, (name, limit, rep) in enumerate(jobs, 1):
@@ -1425,8 +1503,9 @@ def main():
     rows = []
     for res in results:
         wanted = a.budgets if res["mode"] == "prefix" else [res["requested_test_limit"]]
+        live = live_knobs_from_probe(probe, res["algo"]) if probe else None
         for b in wanted:
-            sl = budget_slice(res["trajectory"], b)
+            sl = budget_slice(res["trajectory"], b, live=live)
             if sl is None:
                 continue
             if sl["turns_used"] < b:
@@ -1443,6 +1522,8 @@ def main():
                 "wasted_turns_after_best": sl.get("wasted_turns_after_best"),
                 "distinct_configs": sl["distinct_configs"],
                 "distinct_schedules": sl["distinct_schedules"],
+                "distinct_programs": sl["distinct_programs"],
+                "turns_per_program": sl["turns_per_program"],
                 "truncated": sl.get("truncated", False),
                 "_schedule": sl.get("best_schedule"),
                 "direction": cfg.get("direction"), "numSSG": cfg.get("numSSG"),
@@ -1504,18 +1585,6 @@ def main():
             shutil.rmtree(vdir, ignore_errors=True)
         with open(os.path.join(OUT, "bench.json"), "w", encoding="utf-8") as fh:
             json.dump(bench, fh, indent=2)
-
-    # ---- knob probe ------------------------------------------------------
-    probe = {}
-    if not a.no_probe:
-        print("\nknob probe: which parameters actually change the generated code")
-        probe = knob_probe(a.algos, graphit_root, tuner_py, a)
-        with open(os.path.join(OUT, "knob_probe.json"), "w", encoding="utf-8") as fh:
-            json.dump(probe, fh, indent=2)
-        if probe.get("error"):
-            print("  skipped: " + probe["error"])
-        else:
-            print_probe(probe)
 
     # ---- report ----------------------------------------------------------
     for r in rows:

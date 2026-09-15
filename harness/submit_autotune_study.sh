@@ -74,6 +74,24 @@ source "$VENV/bin/activate"
 python -c "import sqlite3, opentuner" || {
   echo "ERROR: the venv is missing sqlite3 or opentuner"; exit 1; }
 
+# graphit_autotuner.py runs every candidate as `numactl -i all ./test`, and a
+# failed run makes run_precompiled() call exit(), killing the whole tuning run.
+# On RCE numactl lives in ~/.local/bin, which is only on PATH if the submitting
+# environment carried it in -- so check here rather than discover it 200 turns
+# deep. Interleaving also has to actually work, not just resolve.
+if ! command -v numactl >/dev/null; then
+  echo "ERROR: numactl is not on PATH inside this job."
+  echo "  The tuner prefixes every run with it and exit()s when the run fails."
+  echo "  Add it, e.g.:  export PATH=\$HOME/.local/bin:\$PATH"
+  exit 1
+fi
+if ! numactl -i all true 2>/dev/null; then
+  echo "ERROR: 'numactl -i all' does not work on this node, though numactl"
+  echo "  resolves to $(command -v numactl). Every tuning turn would die."
+  exit 1
+fi
+echo "numactl: $(command -v numactl) (interleave OK)"
+
 # Pin the thread count for BOTH tuning and verification. Left unset, OpenMP
 # grabs every visible hardware thread, which is not reproducible and makes the
 # tuning and verification numbers incomparable.
