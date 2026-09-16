@@ -98,11 +98,20 @@ ALGOS = {
         "graph_kind": "unweighted",
         "in_program_trials": 3,
         "notes": [
-            "tc.gt times edges.relabel() INSIDE the timed region -- it sits between"
-            " startTimer() and stopTimer(). Relabelling degree-sorts the whole graph,"
-            " so a chunk of every measurement is work the s1 schedule cannot touch."
-            " Schedule differences are diluted by an unknown constant; treat small"
-            " TC deltas with suspicion.",
+            "tc.gt times edges.relabel() INSIDE the timed region, between startTimer()"
+            " and stopTimer(), so part of every measurement is work the s1 schedule"
+            " cannot touch. MEASURED on RCE node07 with the 2^18 R-MAT: Relabel 0.032s"
+            " against elapsed 2.534s = 1.3%. Small enough to ignore, but re-measure if"
+            " the graph changes -- relabel is skipped entirely when average degree < 10"
+            " (see worthLabelling in intrinsics.h), so it is 0% on small test graphs.",
+            "TC REQUIRES a symmetric SERIALIZED graph (.sg), not a text edge list."
+            " builtin_loadEdgesFromFile uses CLBase(filename), which leaves symmetrize_"
+            " false, so MakeGraphFromEL always builds a DIRECTED CSRGraph no matter that"
+            " the file lists both (u,v) and (v,u). RelabelByDegree then exits -11"
+            " (shell code 245) with 'Cannot relabel directed graph'. Only"
+            " ReadSerializedGraph carries the directed flag from the file, so generate"
+            " with gen_benchmark_graph -s -b out.sg. A small .el appears to work only"
+            " because worthLabelling short-circuits below average degree 10.",
             "The knob that matters most for TC is configIntersection on label s2"
             " (NaiveIntersection / HiroshiIntersection / MultiskipIntersection /"
             " CombinedIntersection). The stock autotuner does not tune it -- its"
@@ -537,8 +546,11 @@ def execute_run(run_id, spec, graph, test_limit, tuner_py, graphit_root, flags, 
     # landing in the middle of a schedule. stderr needs its own reader thread or
     # a chatty run fills the pipe buffer and deadlocks.
     err_path = os.path.join(RUNS, run_id + ".stderr.log")
-    with open(log_path, "w", encoding="utf-8") as log, \
-            open(err_path, "w", encoding="utf-8") as errlog:
+    # buffering=1 (line buffered) so these logs are readable WHILE the run is in
+    # flight. Without it Python holds ~8 KB back, and a live `tail` shows only
+    # the explicitly flushed header -- indistinguishable from a hung tuner.
+    with open(log_path, "w", encoding="utf-8", buffering=1) as log, \
+            open(err_path, "w", encoding="utf-8", buffering=1) as errlog:
         log.write("# cwd: {0}\n# argv: {1}\n\n".format(workdir, " ".join(argv)))
         log.flush()
         proc = subprocess.Popen(argv, cwd=workdir, stdout=subprocess.PIPE,
@@ -844,10 +856,18 @@ def compile_and_time(graphit_root, algo_file, schedule_text, graph, reps, timeou
     if rc != 0:
         return {"codegen_sha": codegen_sha, "error": "g++ failed: " + (log or "")[-500:]}
 
+    # Match graphit_autotuner.py's run_precompiled EXACTLY, which invokes
+    # `numactl -i all ./test`. Without this the verification measures first-touch
+    # placement while the tuning measured interleaved, so tuner_ms and
+    # verified_median_s come from different machines in all but name -- measured
+    # at ~9% on tc.gt on a 2-socket Xeon Gold 5317. If numactl is absent the
+    # tuner does not use it either, so bare is still the matched choice.
+    launcher = ["numactl", "-i", "all"] if shutil.which("numactl") else []
+    run_argv = launcher + [binary, graph]
     scores = []
     for _ in range(reps):
         try:
-            p = subprocess.run([binary, graph], stdout=subprocess.PIPE,
+            p = subprocess.run(run_argv, stdout=subprocess.PIPE,
                                stderr=subprocess.STDOUT, text=True, errors="replace",
                                timeout=timeout, env=env)
         except subprocess.TimeoutExpired:
@@ -875,6 +895,7 @@ def compile_and_time(graphit_root, algo_file, schedule_text, graph, reps, timeou
     return {
         "codegen_sha": codegen_sha,
         "compile_cmd": " ".join(cxx),
+        "run_cmd": " ".join(run_argv),
         "reps": reps,
         "in_program_trials_seen": len(times),
         "in_program_trials_expected": trials_expected,
